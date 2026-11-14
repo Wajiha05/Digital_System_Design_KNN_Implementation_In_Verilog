@@ -1,0 +1,68 @@
+`timescale 1ns / 1ps
+//////////////////////////////////////////////////////////////////////////////////
+// Company: 
+// Engineer: 
+// 
+// Create Date: 07/07/2026 11:36:48 PM
+// Design Name: 
+// Module Name: knn_top
+// Project Name: 
+// Target Devices: 
+// Tool Versions: 
+// Description: 
+// 
+// Dependencies: 
+// 
+// Revision:
+// Revision 0.01 - File Created
+//////////////////////////////////////////////////////////////////////////////////
+
+module knn_top(
+    input wire clk,
+    input wire rst,
+    input wire start,
+    input wire [15:0] x_in,
+    input wire [15:0] y_in,
+    output wire class_out,
+    output wire done
+    );
+ 
+    // FSM control signals
+    wire load;
+    wire compute;
+    wire update_topk;
+    wire next;
+    wire classify;
+ 
+    controller controller_inst (
+        .clk(clk),
+        .rst(rst),
+        .start(start),
+        .class_out(),          // controller does not generate class_out
+        .load(load),
+        .compute(compute),
+        .update_topk(update_topk),
+        .next(next),
+        .classify(classify),
+        .done(done)            // controller asserts done
+    );
+ 
+    knn_datapath datapath_inst (
+        .clk(clk),
+        .rst(rst),
+        .x_in(x_in),
+        .y_in(y_in),
+        .class_out(class_out),
+        .done(),               // datapath's own done unused at top level
+        .start(start),
+        .load(load),
+        .compute(compute),
+        .update_topk(update_topk),
+        .next(next),
+        .classify(classify)
+    );
+ 
+endmodule
+    
+    
+    

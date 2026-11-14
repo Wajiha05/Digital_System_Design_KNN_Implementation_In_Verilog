@@ -1,0 +1,214 @@
+`timescale 1ns / 1ps
+//////////////////////////////////////////////////////////////////////////////////
+// Company: 
+// Engineer: 
+// 
+// Create Date: 07/12/2026 09:06:31 PM
+// Design Name: 
+// Module Name: tb_knn
+// Project Name: 
+// Target Devices: 
+// Tool Versions: 
+// Description: 
+// 
+// Dependencies: 
+// 
+// Revision:
+// Revision 0.01 - File Created
+// Additional Comments:
+// 
+//////////////////////////////////////////////////////////////////////////////////
+module testbench;
+    reg         clk;
+    reg         rst;
+    reg         start;
+    reg  [15:0] x_in;
+    reg  [15:0] y_in;
+
+    wire        class_out;
+    wire        done;
+
+    knn_top uut (
+        .clk(clk),
+        .rst(rst),
+        .start(start),
+        .x_in(x_in),
+        .y_in(y_in),
+        .class_out(class_out),
+        .done(done)
+    );
+
+    initial
+    begin
+        clk = 0;
+        forever #10 clk = ~clk;      //20 ns period
+    end
+
+    initial
+    begin
+
+        // Dump waveform for debugging 
+        $dumpfile("testbench.vcd");
+        $dumpvars(0,testbench);
+
+        // Initial state
+        rst   = 1;
+        start = 0;
+        x_in  = 16'h0000;
+        y_in  = 16'h0000;
+
+        // Release reset after a few cycles
+        repeat(5) @(posedge clk);
+        rst = 0;
+        @(posedge clk);
+
+        $display("Test 1: x=0, y=0 (exact match, expected class 0)");
+
+        x_in = 16'd98;
+        y_in = 16'd40;
+
+        start = 1;
+        @(posedge clk);
+        start = 0;
+
+        wait_for_done();
+        check_output(1'b1);
+
+        $display("Test 2: x=98, y=40 (exact match, expected class 1)");
+
+        x_in = 16'd160;
+        y_in = 16'd80;
+
+        start = 1;
+        @(posedge clk);
+        start = 0;
+
+        wait_for_done();
+        check_output(1'b1);
+
+        $display("Test 3: x=60, y=80");
+
+        x_in = 16'd10;
+        y_in = 16'd50;
+
+        start = 1;
+        @(posedge clk);
+        start = 0;
+
+        wait_for_done();
+        check_output(1'b0);
+        
+       $display("Test 4: x=10, y=50");
+
+        x_in = 16'd100;
+        y_in = 16'd5;
+
+        start = 1;
+        @(posedge clk);
+        start = 0;
+
+        wait_for_done();
+        check_output(1'b1);
+        
+         $display("Test 3: x=12, y=30 (expected class 1)");
+
+        x_in = 16'd12;
+        y_in = 16'd30;
+
+        start = 1;
+        @(posedge clk);
+        start = 0;
+
+        wait_for_done();
+        check_output(1'b0);
+        
+        $display("Test 3: x=156, y=50 (expected class 1)");
+
+        x_in = 16'd156;
+        y_in = 16'd50;
+
+        start = 1;
+        @(posedge clk);
+        start = 0;
+
+        wait_for_done();
+        check_output(1'b1);
+        
+        $display("All tests completed.");
+        $finish;
+
+    end
+    task wait_for_done;
+
+        integer timeout;
+
+        begin
+
+            timeout = 0;
+
+            while(!done && timeout < 1000)
+            begin
+                @(posedge clk);
+                timeout = timeout + 1;
+            end
+
+            if(timeout >= 1000)
+                $display("ERROR: Timeout waiting for done");
+
+        end
+
+    endtask
+
+    task check_output;
+
+        input expected;
+
+        begin
+
+            #1;      //small delay to let class_out settle
+
+            if(class_out === expected)
+                $display("PASS: class_out = %b",class_out);
+
+            else
+                $display("FAIL: class_out = %b, expected %b",class_out,expected);
+
+        end
+
+    endtask
+    //  Generating the memory file if it does not exist
+    /*
+    initial
+    begin
+        integer fd;
+        fd = $fopen("mem_db.mem","w");
+
+        if(fd)
+        begin
+
+            // Writing (class|y|x)
+            $fdisplay(fd,"%b",{1'b0,16'd0,16'd0});      //idx0
+            $fdisplay(fd,"%b",{1'b0,16'd1,16'd1});      //idx1
+            $fdisplay(fd,"%b",{1'b0,16'd2,16'd2});      //idx2
+            $fdisplay(fd,"%b",{1'b0,16'd3,16'd3});      //idx3
+            $fdisplay(fd,"%b",{1'b1,16'd100,16'd100});  //idx4
+            $fdisplay(fd,"%b",{1'b1,16'd101,16'd101});  //idx5
+            $fdisplay(fd,"%b",{1'b1,16'd102,16'd102});  //idx6
+            $fdisplay(fd,"%b",{1'b1,16'd103,16'd103});  //idx7
+
+            //remaining entries 64-8=>56 fill with zeros
+            repeat(56)
+                $fdisplay(fd,"%b",{1'b0,32'd0});
+            $fclose(fd);
+            $display("Generated mem_db.mem");
+
+        end
+        else
+        begin
+            $display("ERROR: Could not create mem_db.mem");
+        end
+
+    end
+    */
+
+endmodule

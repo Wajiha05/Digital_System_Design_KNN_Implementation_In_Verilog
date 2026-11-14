@@ -1,0 +1,128 @@
+`timescale 1ns / 1ps
+//////////////////////////////////////////////////////////////////////////////////
+// Company: 
+// Engineer: 
+// 
+// Create Date: 07/08/2026 03:36:44 AM
+// Design Name: 
+// Module Name: controller
+// Project Name: 
+// Target Devices: 
+// Tool Versions: 
+// Description: 
+// 
+// Dependencies: 
+// 
+// Revision:
+// Revision 0.01 - File Created
+// Additional Comments:
+// 
+//////////////////////////////////////////////////////////////////////////////////
+
+module controller(
+    input wire clk,
+    input wire rst,
+    input wire start,
+    output reg class_out,
+    output reg load,
+    output reg compute,
+    output reg update_topk,
+    output reg next,
+    output reg classify,
+    output reg done
+);
+ 
+parameter IDLE         = 4'b0000;
+parameter LOAD         = 4'b0001;
+parameter COMPUTE      = 4'b0010;
+parameter UPDATE_TOPK  = 4'b0011;
+parameter NEXT         = 4'b0100;
+parameter CLASSIFY     = 4'b0101;
+parameter DONE         = 4'b0110;
+ 
+reg [3:0] current_state;
+reg [3:0] next_state;
+reg last_neighbour;
+ 
+always @(posedge clk)
+begin
+    if(rst)
+    begin
+        current_state <= IDLE;
+    end
+    else
+    begin
+        current_state <= next_state;
+    end
+end
+ 
+always @(*)
+begin
+    next_state = current_state;
+    last_neighbour = 1;   //datapath processes all neighbours in one pass per stage
+ 
+    load        = 1'b0;
+    compute     = 1'b0;
+    update_topk = 1'b0;
+    next        = 1'b0;
+    classify    = 1'b0;
+    done        = 1'b0;
+    class_out   = 1'b0;
+ 
+    case(current_state)
+        IDLE:
+        begin
+            if(start)
+                next_state = LOAD;
+            else
+                next_state = IDLE;
+        end
+ 
+        LOAD:
+        begin
+            load = 1'b1;
+            next_state = COMPUTE;
+        end
+ 
+        COMPUTE:
+        begin
+            compute = 1'b1;
+            next_state = UPDATE_TOPK;
+        end
+ 
+        UPDATE_TOPK:
+        begin
+            update_topk = 1'b1;
+            next_state = NEXT;
+        end
+ 
+        NEXT:
+        begin
+            next = 1'b1;
+            if(!last_neighbour)
+                next_state = COMPUTE;
+            else
+                next_state = CLASSIFY;
+        end
+ 
+        CLASSIFY:
+        begin
+            classify = 1'b1;
+            next_state = DONE;
+        end
+ 
+        DONE:
+        begin
+            done = 1'b1;
+            if(!start)
+                next_state = IDLE;
+            else
+                next_state = DONE;
+        end
+ 
+        default:
+            next_state = IDLE;
+    endcase
+end
+ 
+endmodule
