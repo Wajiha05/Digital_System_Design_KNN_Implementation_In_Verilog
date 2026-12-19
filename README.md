@@ -19,7 +19,7 @@ Built as a *Digital System Design* course project and verified in behavioural si
 
 ## Architecture
 
-`knn_top` connects the controller (`controller` module in `knn_controller.v`) to the datapath (`knn_datapath`). The controller raises one control signal per state; the datapath does the work.
+`knn_top` (`Knn_top.v`) connects the controller (`controller` module in `Knn_controller.v`) to the datapath (`knn_datapath` module in `Knn_datapath.v`). The controller raises one control signal per state; the datapath does the work.
 
 | Port | Dir | Width | Description |
 |---|---|---|---|
@@ -35,11 +35,15 @@ Built as a *Digital System Design* course project and verified in behavioural si
 
 ### Datapath
 
-![Datapath block diagram](docs/datapath_block_diagram.png)
+<p align="center">
+  <img src="data_path.png" alt="Datapath block diagram" width="520">
+</p>
 
 ### Controller FSM
 
-![FSM state diagram](docs/fsm_state_diagram.png)
+<p align="center">
+  <img src="controller%20fsm.png" alt="Controller FSM state diagram" width="760">
+</p>
 
 | State | Code | Control signal | What the datapath does |
 |---|---|---|---|
@@ -53,7 +57,7 @@ Built as a *Digital System Design* course project and verified in behavioural si
 
 Because K = 7 is odd and there are only two classes, the vote can never tie.
 
-## Dataset format (`rtl/mem_db.mem`)
+## Dataset format (`mem_db.mem`)
 
 Each line is one 33-bit binary word, loaded with `$readmemb`:
 
@@ -70,26 +74,25 @@ Class `0` points have coordinates between 0 and 108; class `1` points between 30
 
 ```
 .
-├── rtl/
-│   ├── knn_top.v          # top-level wrapper
-│   ├── knn_controller.v   # FSM (module: controller)
-│   ├── knn_datapath.v     # distance, top-7 selection, voting
-│   └── mem_db.mem         # 64-point dataset, loaded by the datapath
-├── tb/
-│   └── tb_knn.v           # self-checking testbench (module: testbench)
-└── docs/                  # diagrams and waveform
+├── Knn_top.v              # top-level wrapper (module: knn_top)
+├── Knn_controller.v       # FSM (module: controller)
+├── Knn_datapath.v         # distance, top-7 selection, voting (module: knn_datapath)
+├── mem_db.mem             # 64-point dataset, loaded by the datapath
+├── tb_knn.v               # self-checking testbench (module: testbench)
+├── data_path.png          # datapath block diagram
+├── controller fsm.png     # controller FSM state diagram
+└── waveform.png           # behavioural simulation waveform
 ```
 
 ## Running the simulation
 
 ### Icarus Verilog
 
-Run from `rtl/`, because the datapath opens `mem_db.mem` by relative path:
+Run from the repository root (the folder containing `mem_db.mem`), because the datapath opens `mem_db.mem` by relative path:
 
 ```bash
-cd rtl
-iverilog -g2005 -o ../knn.vvp knn_top.v knn_controller.v knn_datapath.v ../tb/tb_knn.v
-vvp ../knn.vvp
+iverilog -g2005 -o knn.vvp *.v
+vvp knn.vvp
 ```
 
 Icarus prints a warning about `$readmemb` array ordering. It can be ignored here, since the classifier does not depend on the order in which points are stored. The testbench also writes `testbench.vcd` for viewing in GTKWave.
@@ -111,7 +114,7 @@ The testbench generates a 20 ns clock, holds reset for 5 cycles, then applies si
 | 5 | 12 | 30 | 0 | 0 | PASS |
 | 6 | 156 | 50 | 1 | 1 | PASS |
 
-![Behavioural simulation waveform](docs/waveform.png)
+![Behavioural simulation waveform](waveform.png)
 
 Each `start` pulse is followed, a few cycles later, by a `done` pulse with the prediction on `class_out`.
 
@@ -128,7 +131,7 @@ These are documented honestly so the results above are read in context.
 
    The testbench expectations above were written against the current behaviour. With the fix, queries 1, 2, 4 and 6 classify as `0`, so those expected values would need updating.
 2. **No neighbour-by-neighbour loop.** `last_neighbour` is tied to `1` in the controller, so the `NEXT → COMPUTE` branch is never taken. All 64 distances and the top-7 selection happen within single states.
-3. **Fixed configuration.** `S_MEM` and `S_TOP` exist as parameters, but several loop bounds in `knn_datapath.v` are hard-coded to 64 and 7, so changing K or the dataset size means editing the loops as well.
+3. **Fixed configuration.** `S_MEM` and `S_TOP` exist as parameters, but several loop bounds in `Knn_datapath.v` are hard-coded to 64 and 7, so changing K or the dataset size means editing the loops as well.
 4. **Behavioural style, no implementation results.** The datapath uses blocking assignments and wide `for` loops inside a clocked block. Only behavioural simulation was run; synthesis, timing and area results are not included.
 5. **Testbench labels.** The `$display` messages in `tb_knn.v` do not match the vectors actually applied (for example, "Test 1" prints `x=0, y=0` while applying 98, 40). The PASS/FAIL checks themselves compare the applied vectors.
 
