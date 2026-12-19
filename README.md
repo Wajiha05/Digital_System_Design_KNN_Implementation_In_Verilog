@@ -1,93 +1,145 @@
-# testing_project
+# KNN Classifier in Verilog (FSM + Datapath)
 
+A hardware implementation of a **K-nearest-neighbours classifier (K = 7)** in Verilog. A controller FSM sequences a datapath that compares a 2-D query point against a stored 64-point dataset, selects the 7 closest points by squared Euclidean distance, and outputs the majority class.
 
+Built as a *Digital System Design* course project and verified in behavioural simulation with Vivado XSim (also reproduced with Icarus Verilog).
 
-## Getting started
+## At a glance
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+| Item | Value |
+|---|---|
+| Algorithm | K-nearest neighbours, K = 7, majority vote |
+| Input features | 2 (`x_in`, `y_in`), 16-bit unsigned each |
+| Classes | 2: `0` = Small, `1` = Large |
+| Stored dataset | 64 labelled points (32 per class) in `mem_db.mem` |
+| Distance metric | Squared Euclidean (the square root is not needed for ranking) |
+| Architecture | Top-level wrapper + 7-state controller FSM + datapath |
+| Latency | `done` goes high after 6 clock edges, counting the edge that samples `start` |
+| Verification | Self-checking testbench, 6 query points |
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## Architecture
 
-## Add your files
+`knn_top` connects the controller (`controller` module in `knn_controller.v`) to the datapath (`knn_datapath`). The controller raises one control signal per state; the datapath does the work.
 
-* [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+| Port | Dir | Width | Description |
+|---|---|---|---|
+| `clk` | in | 1 | Clock |
+| `rst` | in | 1 | Synchronous, active-high reset |
+| `start` | in | 1 | Begin a classification (hold until the FSM leaves `IDLE`) |
+| `x_in` | in | 16 | Query point, x coordinate |
+| `y_in` | in | 16 | Query point, y coordinate |
+| `class_out` | out | 1 | Predicted class (`0` = Small, `1` = Large); holds its value until the next classification |
+| `done` | out | 1 | High while the FSM is in `DONE`; `class_out` is valid |
+
+**Usage:** keep `x_in`/`y_in` stable, pulse `start`, wait for `done`, read `class_out`, then drop `start` to return to `IDLE`.
+
+### Datapath
+
+![Datapath block diagram](docs/datapath_block_diagram.png)
+
+### Controller FSM
+
+![FSM state diagram](docs/fsm_state_diagram.png)
+
+| State | Code | Control signal | What the datapath does |
+|---|---|---|---|
+| `IDLE` | `0000` | none | Waits for `start` |
+| `LOAD` | `0001` | `load` | Copies `mem_db` into `data_x[]`, `data_y[]`, `mem_class[]` |
+| `COMPUTE` | `0010` | `compute` | For all 64 points: `dx = data_x - x_in`, `dy = data_y - y_in`, `distance = dx² + dy²` |
+| `UPDATE_TOPK` | `0011` | `update_topk` | Scans all distances and keeps the 7 smallest in `top_7[]` by evicting the current largest entry when a closer point is found |
+| `NEXT` | `0100` | `next` | Counts Small (`class_s`) and Large (`class_lg`) labels among the 7 neighbours |
+| `CLASSIFY` | `0101` | `classify` | `class_out = (class_s > class_lg) ? 0 : 1`; sets the result |
+| `DONE` | `0110` | `done` | Holds `done` high until `start` is released, then returns to `IDLE` |
+
+Because K = 7 is odd and there are only two classes, the vote can never tie.
+
+## Dataset format (`rtl/mem_db.mem`)
+
+Each line is one 33-bit binary word, loaded with `$readmemb`:
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/Wajiha05/testing_project.git
-git branch -M main
-git push -uf origin main
+bit 32      bits 31:16     bits 15:0
+class       y              x            (as the RTL reads it)
 ```
 
-## Integrate with your tools
+Class `0` points have coordinates between 0 and 108; class `1` points between 304 and 492, giving two well-separated clusters.
 
-* [Set up project integrations](https://gitlab.com/Wajiha05/testing_project/-/settings/integrations)
+> **Note:** the inline comments in `mem_db.mem` list the two coordinate fields in the opposite order (X = bits 31:16). The RTL treats bits 15:0 as `x`. Treat the RTL as the reference until the comments are corrected.
 
-## Collaborate with your team
+## Repository layout
 
-* [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+```
+.
+├── rtl/
+│   ├── knn_top.v          # top-level wrapper
+│   ├── knn_controller.v   # FSM (module: controller)
+│   ├── knn_datapath.v     # distance, top-7 selection, voting
+│   └── mem_db.mem         # 64-point dataset, loaded by the datapath
+├── tb/
+│   └── tb_knn.v           # self-checking testbench (module: testbench)
+└── docs/                  # diagrams and waveform
+```
 
-## Test and Deploy
+## Running the simulation
 
-Use the built-in continuous integration in GitLab.
+### Icarus Verilog
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+Run from `rtl/`, because the datapath opens `mem_db.mem` by relative path:
 
-***
+```bash
+cd rtl
+iverilog -g2005 -o ../knn.vvp knn_top.v knn_controller.v knn_datapath.v ../tb/tb_knn.v
+vvp ../knn.vvp
+```
 
-# Editing this README
+Icarus prints a warning about `$readmemb` array ordering. It can be ignored here, since the classifier does not depend on the order in which points are stored. The testbench also writes `testbench.vcd` for viewing in GTKWave.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+### Vivado
 
-## Suggestions for a good README
+Add the three RTL files and `mem_db.mem` as design sources and `tb_knn.v` as a simulation source (top module `testbench`), then run **Behavioral Simulation**.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## Testbench and results
 
-## Name
-Choose a self-explaining name for your project.
+The testbench generates a 20 ns clock, holds reset for 5 cycles, then applies six queries. For each one it pulses `start` for one cycle, waits for `done` (with a 1000-cycle timeout) and compares `class_out` against the expected value.
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+| # | `x_in` | `y_in` | Expected | `class_out` | Result |
+|---|---|---|---|---|---|
+| 1 | 98 | 40 | 1 | 1 | PASS |
+| 2 | 160 | 80 | 1 | 1 | PASS |
+| 3 | 10 | 50 | 0 | 0 | PASS |
+| 4 | 100 | 5 | 1 | 1 | PASS |
+| 5 | 12 | 30 | 0 | 0 | PASS |
+| 6 | 156 | 50 | 1 | 1 | PASS |
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+![Behavioural simulation waveform](docs/waveform.png)
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+Each `start` pulse is followed, a few cycles later, by a `done` pulse with the prediction on `class_out`.
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+## Known limitations
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+These are documented honestly so the results above are read in context.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+1. **Unsigned difference wraps around.** `data_x - x_in` and `data_y - y_in` are 16-bit unsigned. When a stored coordinate is smaller than the query's, the result wraps to a value near 65 536, so that point looks very far away. In a 306-query random sweep (coordinates 0 to 520), the RTL as shipped agreed with a reference software KNN on only 105 queries. Replacing the two lines in `COMPUTE` with an absolute difference made all 306 agree:
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+   ```verilog
+   diff_x[i] = (data_x[i] >= x_in) ? (data_x[i] - x_in) : (x_in - data_x[i]);
+   diff_y[i] = (data_y[i] >= y_in) ? (data_y[i] - y_in) : (y_in - data_y[i]);
+   ```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+   The testbench expectations above were written against the current behaviour. With the fix, queries 1, 2, 4 and 6 classify as `0`, so those expected values would need updating.
+2. **No neighbour-by-neighbour loop.** `last_neighbour` is tied to `1` in the controller, so the `NEXT → COMPUTE` branch is never taken. All 64 distances and the top-7 selection happen within single states.
+3. **Fixed configuration.** `S_MEM` and `S_TOP` exist as parameters, but several loop bounds in `knn_datapath.v` are hard-coded to 64 and 7, so changing K or the dataset size means editing the loops as well.
+4. **Behavioural style, no implementation results.** The datapath uses blocking assignments and wide `for` loops inside a clocked block. Only behavioural simulation was run; synthesis, timing and area results are not included.
+5. **Testbench labels.** The `$display` messages in `tb_knn.v` do not match the vectors actually applied (for example, "Test 1" prints `x=0, y=0` while applying 98, 40). The PASS/FAIL checks themselves compare the applied vectors.
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+## Possible improvements
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+- Apply the absolute-difference fix and regenerate the expected values from a software golden model.
+- Add a randomised testbench that compares against that model.
+- Process one neighbour per cycle using the existing `NEXT` loop, trading latency for area.
+- Parameterise K, dataset size and coordinate width.
+- Run synthesis and report timing, area and power.
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+## Author
 
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Wajiha Manaf Sahi: Digital System Design course project.
